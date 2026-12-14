@@ -65,27 +65,6 @@
       ["photo-15.jpg", "So many more to come"]
     ],
     letterTitle: "A Message From My Heart",
-    letter: `My Dear ${name},
-
-Happy Birthday to the most special person in my life.
-
-I don\u2019t know if I can ever find the perfect words to explain how much you mean to me.
-
-Every little moment with you becomes a memory I want to keep forever. Your smile, your laughter, your silly talks and even our little disagreements make my world more beautiful.
-
-I wish I could give you all the happiness in the world. You deserve love, peace, success and everything your heart dreams of.
-
-I don\u2019t just want to be there for your special days. I want to be there for the ordinary days too. The random conversations, the long journeys, the little fights, the celebrations and all the moments in between.
-
-I hope this birthday brings you as much happiness as you bring into my life.
-
-Keep smiling, keep shining and always remember how special you are to me.
-
-With all my love,
-
-Your favourite person,
-
-Rahul ${heart}`,
     celebration: `Happy Birthday, ${name}!`,
     proposal: [
       `${name}, before this beautiful day ends\u2026`,
@@ -397,7 +376,7 @@ Rahul ${heart}`,
   function Flourish() {
     return /* @__PURE__ */ previewElement("svg", { className: "flourish", "aria-hidden": "true", viewBox: "0 0 270 40", fill: "none", stroke: "currentColor", strokeWidth: "1.25" }, ["translate(0 0)", "translate(270 0) scale(-1 1)"].map((transform) => /* @__PURE__ */ previewElement("g", { key: transform, transform }, /* @__PURE__ */ previewElement("path", { d: "M126 20C96 28 89 7 103 10C117 14 100 35 71 23S23 16 3 23M43 21Q71 37 86 25" }), /* @__PURE__ */ previewElement("path", { d: "M38 11L40 16L45 18L40 20L38 25L36 20L31 18L36 16Z", fill: "currentColor" }))), /* @__PURE__ */ previewElement("path", { d: "M135 32C106 12 130 4 135 16C140 4 164 12 135 32Z", fill: "currentColor" }));
   }
-  function Story({ state, change, next }) {
+  function Story({ state, change, next, letter, letterError, loadLetter }) {
     const { step, popped, out, opened, question } = state;
     const go = (label) => /* @__PURE__ */ previewElement("button", { className: "primary", onClick: next }, label || "Continue");
     switch (step) {
@@ -437,7 +416,7 @@ Rahul ${heart}`,
           e.currentTarget.disabled = true;
           e.currentTarget.classList.add("opening");
           setTimeout(() => change({ opened: true }), 650);
-        } }, /* @__PURE__ */ previewElement("span", null, siteConfig_default.name), /* @__PURE__ */ previewElement("b", null, "\u2665")) : /* @__PURE__ */ previewElement(previewFragment, null, /* @__PURE__ */ previewElement("article", null, /* @__PURE__ */ previewElement(Flourish, null), siteConfig_default.letter.split("\n\n").map((p, i) => /* @__PURE__ */ previewElement("p", { key: i }, p))), go()));
+        } }, /* @__PURE__ */ previewElement("span", null, siteConfig_default.name), /* @__PURE__ */ previewElement("b", null, "\u2665")) : letterError ? /* @__PURE__ */ previewElement(previewFragment, null, /* @__PURE__ */ previewElement("p", { role: "alert" }, "The letter couldn\u2019t load."), /* @__PURE__ */ previewElement("button", { className: "primary", onClick: loadLetter }, "Try again")) : !letter ? /* @__PURE__ */ previewElement("p", { role: "status" }, "Opening your letter\u2026") : /* @__PURE__ */ previewElement(previewFragment, null, /* @__PURE__ */ previewElement("article", null, /* @__PURE__ */ previewElement(Flourish, null), letter.split(/\n(?:[ \t]*\n)+/).map((p, i) => /* @__PURE__ */ previewElement("p", { key: i }, p))), go()));
       case 6:
         return /* @__PURE__ */ previewElement(previewFragment, null, /* @__PURE__ */ previewElement("h1", { className: "glow" }, siteConfig_default.celebration), /* @__PURE__ */ previewElement(Cake, null), go("One last surprise"));
       case 7:
@@ -470,13 +449,34 @@ Rahul ${heart}`,
     let state = { ...defaults, ...read("birthday-v1"), playing: false, large: false };
     if (state.index >= siteConfig_default.photos.length) state.index = 0;
     let slide, stopLetter, timers = [];
+    let letter, letterError;
+    async function loadLetter() {
+      letterError = false;
+      letter = null;
+      show();
+      try {
+        if (location.protocol === "file:") {
+          letter = siteConfig_default.offlineLetter;
+        } else {
+          const response = await fetch(`${"./public/"}message.txt`, { cache: "no-store" });
+          if (!response.ok) throw new Error(`Message unavailable (${response.status})`);
+          letter = await response.text();
+        }
+        if (!letter?.trim()) throw new Error("The letter is empty");
+        letter = letter.trim().replace(/\r\n?/g, "\n");
+      } catch (error) {
+        console.error("Could not open the birthday letter", error);
+        letterError = true;
+      }
+      show();
+    }
     function show(first = false) {
       document.body.classList.toggle("night", state.step >= 7 || state.large);
       document.body.dataset.step = state.step;
       document.body.classList.toggle("viewing", state.large);
-      render({ state, change, next }, first);
+      render({ state, change, next, letter, letterError, loadLetter }, first);
       stopLetter?.();
-      if (state.step === 5 && state.opened) stopLetter = revealLetter();
+      if (state.step === 5 && state.opened && letter && !letterError) stopLetter = revealLetter();
       clearTimeout(slide);
       if (state.playing) slide = setTimeout(() => change({ index: (state.index + 1) % siteConfig_default.photos.length }), 4e3);
       if (first) {
@@ -517,6 +517,7 @@ Rahul ${heart}`,
       const oldTop = cake && cake.getBoundingClientRect().top;
       state = { ...state, ...patch };
       save("birthday-v1", state);
+      if (patch.opened) return loadLetter();
       show("step" in patch || "question" in patch || "large" in patch);
       if (photo) focusPhoto(photo, photoIndex);
       if (cake) {
@@ -529,6 +530,7 @@ Rahul ${heart}`,
       if ("step" in patch) volume();
     }
     show(true);
+    if (state.step === 5 && state.opened) loadLetter();
     animateSky();
     const toggle = document.querySelector("#sound");
     const slider = document.querySelector("#volume");
@@ -601,6 +603,9 @@ Rahul ${heart}`,
     }, true);
   }
 
+  // public/message.txt
+  var message_default = "My Dear Gora,\r\n\r\nHappy Birthday to the most special person in my life.\r\n\r\nI don\u2019t know if I can ever find the perfect words to explain how much you mean to me.\r\n\r\nEvery little moment with you becomes a memory I want to keep forever. Your smile, your laughter, your silly talks and even our little disagreements make my world more beautiful.\r\n\r\nI wish I could give you all the happiness in the world. You deserve love, peace, success and everything your heart dreams of.\r\n\r\nI don\u2019t just want to be there for your special days. I want to be there for the ordinary days too. The random conversations, the long journeys, the little fights, the celebrations and all the moments in between.\r\n\r\nI hope this birthday brings you as much happiness as you bring into my life.\r\n\r\nKeep smiling, keep shining and always remember how special you are to me.\r\n\r\nWith all my love,\r\n\r\nYour favourite person,\r\n\r\nRahul \u2764\uFE0F\r\n";
+
   // src/preview.jsx
   function element(tag, attrs, ...children) {
     if (typeof tag === "function") return tag(attrs || {});
@@ -625,7 +630,7 @@ Rahul ${heart}`,
   var create = (tag, attrs, ...children) => tag === fragment ? children : element(tag, attrs, ...children);
   globalThis.previewElement = create;
   globalThis.previewFragment = fragment;
-  if (globalThis.personalization) Object.assign(siteConfig_default, globalThis.personalization);
+  Object.assign(siteConfig_default, { offlineLetter: message_default }, globalThis.personalization);
   document.body.prepend(Sky());
   var main = document.querySelector("main");
   var footer = document.querySelector("footer");
